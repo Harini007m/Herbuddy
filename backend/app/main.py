@@ -2,7 +2,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from .database import engine, Base, SessionLocal
 from . import models
-from .routers import auth, tracking, risk, assistant, reports
+from .routers import auth, tracking, risk, assistant, reports, advanced
 
 app = FastAPI(title="HERBUDDY API", version="1.0")
 
@@ -13,7 +13,9 @@ app.add_middleware(
         "http://localhost:3000",
         "http://127.0.0.1:3000",
         "http://localhost:3001",
-        "http://127.0.0.1:3001"
+        "http://127.0.0.1:3001",
+        "http://192.168.31.33:3000",
+        "http://192.168.31.33:3001"
     ],
     allow_credentials=True,
     allow_methods=["*"],
@@ -26,6 +28,7 @@ app.include_router(tracking.router)
 app.include_router(risk.router)
 app.include_router(assistant.router)
 app.include_router(reports.router)
+app.include_router(advanced.router)
 
 # Seed database on startup
 @app.on_event("startup")
@@ -34,6 +37,13 @@ def startup_event():
     Base.metadata.create_all(bind=engine)
     
     db = SessionLocal()
+    # Migration helper for report_variant column
+    try:
+        from sqlalchemy import text
+        db.execute(text("ALTER TABLE reports ADD COLUMN report_variant VARCHAR(50) DEFAULT 'patient'"))
+        db.commit()
+    except Exception:
+        db.rollback()
     try:
         # Check if SymptomTypes exist, if not seed them
         if db.query(models.SymptomType).count() == 0:

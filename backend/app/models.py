@@ -38,6 +38,9 @@ class User(Base):
     conversations = relationship("AssistantConversation", back_populates="user", cascade="all, delete-orphan")
     reports = relationship("Report", back_populates="user", cascade="all, delete-orphan")
     notification_preferences = relationship("NotificationPreference", back_populates="user", uselist=False, cascade="all, delete-orphan")
+    lab_results = relationship("LabResult", back_populates="user", cascade="all, delete-orphan")
+    medication_logs = relationship("MedicationLog", back_populates="user", cascade="all, delete-orphan")
+    pattern_insights = relationship("PatternInsight", back_populates="user", cascade="all, delete-orphan")
 
 class HealthProfile(Base):
     __tablename__ = "health_profiles"
@@ -142,6 +145,7 @@ class Report(Base):
     file_url = Column(String(512), nullable=False)
     share_token = Column(String(255), unique=True, nullable=True)
     share_expires_at = Column(DateTime(timezone=True), nullable=True)
+    report_variant = Column(String(50), nullable=False, default="patient") # 'patient' | 'clinical'
     generated_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
 
     user = relationship("User", back_populates="reports")
@@ -158,3 +162,46 @@ class NotificationPreference(Base):
     updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False)
 
     user = relationship("User", back_populates="notification_preferences")
+
+class LabResult(Base):
+    __tablename__ = "lab_results"
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    user_id = Column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    test_type = Column(String(100), nullable=False) # e.g. 'ferritin' | 'tsh'
+    value = Column(Numeric(10, 3), nullable=False)
+    unit = Column(String(50), nullable=False)
+    reference_range = Column(String(100), nullable=True)
+    test_date = Column(Date, nullable=False)
+    source = Column(String(50), nullable=False, default="manual")
+    created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+    user = relationship("User", back_populates="lab_results")
+
+class MedicationLog(Base):
+    __tablename__ = "medication_logs"
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    user_id = Column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    name = Column(String(255), nullable=False)
+    dosage = Column(String(100), nullable=True)
+    frequency = Column(String(100), nullable=True) # 'daily' | 'as_needed'
+    start_date = Column(Date, nullable=False)
+    end_date = Column(Date, nullable=True)
+    notes = Column(Text, nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+    user = relationship("User", back_populates="medication_logs")
+
+class PatternInsight(Base):
+    __tablename__ = "pattern_insights"
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    user_id = Column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    pattern_type = Column(String(100), nullable=False) # 'symptom_timing_correlation'
+    description = Column(Text, nullable=False)
+    confidence = Column(Numeric(4, 3), nullable=True)
+    supporting_data = Column(JSON, nullable=False, default=list)
+    generated_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+    user = relationship("User", back_populates="pattern_insights")

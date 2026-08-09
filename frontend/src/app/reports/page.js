@@ -16,6 +16,7 @@ function ReportsContent() {
     return d.toISOString().split('T')[0];
   });
   const [end, setEnd] = useState(() => new Date().toISOString().split('T')[0]);
+  const [variant, setVariant] = useState('patient');
   const [generating, setGenerating] = useState(false);
 
   useEffect(() => {
@@ -41,7 +42,7 @@ function ReportsContent() {
 
     setGenerating(true);
     try {
-      const newReport = await api.generateReport(start, end);
+      const newReport = await api.generateReport(start, end, variant);
       setReports([newReport, ...reports]);
       alert('Report compiled successfully! You can download it now.');
     } catch (err) {
@@ -75,6 +76,13 @@ function ReportsContent() {
               <input type="date" className="text-input" value={end} onChange={(e) => setEnd(e.target.value)} required />
             </div>
           </div>
+          <div className="input-group">
+            <label className="input-label">Report Format</label>
+            <select className="select-input" value={variant} onChange={(e) => setVariant(e.target.value)}>
+              <option value="patient">Patient Format (For Me)</option>
+              <option value="clinical">Clinical Format (For My Doctor)</option>
+            </select>
+          </div>
           <button type="submit" className="btn" disabled={generating}>
             {generating ? 'Compiling PDF...' : 'Compile PDF Report'}
           </button>
@@ -98,7 +106,10 @@ function ReportsContent() {
                 <p style={{ fontWeight: '500', fontSize: '15px' }}>
                   Report: {new Date(r.period_start).toLocaleDateString(undefined, {month: 'short', day: 'numeric'})} &ndash; {new Date(r.period_end).toLocaleDateString(undefined, {month: 'short', day: 'numeric', year: 'numeric'})}
                 </p>
-                <p style={{ fontSize: '11px', color: 'var(--color-ink-muted)', marginTop: '4px' }}>
+                <p style={{ fontSize: '12px', color: 'var(--color-accent-action)', fontWeight: '600', marginTop: '4px', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
+                  {r.report_variant || 'patient'} variant
+                </p>
+                <p style={{ fontSize: '11px', color: 'var(--color-ink-muted)', marginTop: '2px' }}>
                   Compiled on {new Date(r.generated_at).toLocaleDateString()}
                 </p>
               </div>

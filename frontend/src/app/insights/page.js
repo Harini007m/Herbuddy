@@ -6,6 +6,7 @@ import { api } from '../../utils/api';
 
 function InsightsContent() {
   const [risks, setRisks] = useState([]);
+  const [patterns, setPatterns] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
@@ -14,6 +15,8 @@ function InsightsContent() {
       try {
         const riskData = await api.getRiskAssessment();
         setRisks(riskData);
+        const patternData = await api.getPatternInsights();
+        setPatterns(patternData);
       } catch (err) {
         setError(err.message || 'Error loading risk assessments');
       } finally {
@@ -69,6 +72,7 @@ function InsightsContent() {
         </div>
       ) : (
         <div>
+          {/* Risk assessment cards */}
           {risks.map((risk) => {
             const conditionTitle = risk.condition_type.replace('_', ' ').toUpperCase();
             const riskClass = getRiskClass(risk.risk_band);
@@ -101,6 +105,28 @@ function InsightsContent() {
               </div>
             );
           })}
+
+          {/* Pattern Insights Section (Clinical timing correlation) */}
+          {patterns.length > 0 && (
+            <div style={{ marginTop: '30px' }}>
+              <h2 style={{ fontSize: '20px', fontFamily: 'var(--font-display)', marginBottom: '12px' }}>Symptom Pattern Clustering</h2>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                {patterns.map((pat) => (
+                  <div key={pat.id} className="card" style={{ padding: '18px', borderColor: 'var(--color-line)', backgroundColor: '#FFFFFF', display: 'flex', gap: '12px', alignItems: 'flex-start' }}>
+                    <span style={{ fontSize: '18px', color: 'var(--color-accent-action)' }}>💡</span>
+                    <div>
+                      <p style={{ fontSize: '14px', color: 'var(--color-ink)', fontWeight: '500', lineHeight: '1.4' }}>
+                        {pat.description}
+                      </p>
+                      <p style={{ fontSize: '12px', color: 'var(--color-ink-muted)', marginTop: '4px' }}>
+                        You might notice this timing correlation repeats consistently.
+                      </p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
 
           {/* General Medical Disclaimer */}
           <div className="card" style={{ border: '1px solid var(--color-line)', backgroundColor: '#FAF7F4', marginTop: '30px' }}>
