@@ -30,6 +30,7 @@ def get_reports(
 def generate_report(
     period_start: date,
     period_end: date,
+    report_variant: str = "patient",
     current_user: models.User = Depends(auth_utils.get_current_user),
     db: Session = Depends(get_db)
 ):
@@ -57,6 +58,19 @@ def generate_report(
         models.SymptomLog.soft_deleted_at == None
     ).order_by(models.SymptomLog.log_date.asc()).all()
 
+    # Fetch lab results in range
+    labs = db.query(models.LabResult).filter(
+        models.LabResult.user_id == current_user.id,
+        models.LabResult.test_date >= period_start,
+        models.LabResult.test_date <= period_end
+    ).order_by(models.LabResult.test_date.asc()).all()
+
+    # Fetch medications in range
+    medications = db.query(models.MedicationLog).filter(
+        models.MedicationLog.user_id == current_user.id,
+        models.MedicationLog.start_date <= period_end
+    ).order_by(models.MedicationLog.start_date.asc()).all()
+
     # Fetch latest risk assessment
     risks = risk_engine.evaluate_risks(current_user.id, db)
 
@@ -70,18 +84,25 @@ def generate_report(
     styles = getSampleStyleSheet()
     story = []
 
+    # Styling settings based on variant
+    is_clinical = report_variant == "clinical"
+    primary_color = colors.HexColor('#000000') if is_clinical else colors.HexColor('#5B4A8A')
+    bg_color = colors.white if is_clinical else colors.HexColor('#FAF7F4')
+    header_text_color = colors.HexColor('#000000') if is_clinical else colors.white
+
     # Title
     title_style = ParagraphStyle(
         'ReportTitle',
         parent=styles['Heading1'],
         fontName='Helvetica-Bold',
-        fontSize=24,
-        textColor=colors.HexColor('#5B4A8A'),
+        fontSize=22,
+        textColor=primary_color,
         spaceAfter=15
     )
-    story.append(Paragraph("HERBUDDY Clinical Health Report", title_style))
+    story.append(Paragraph("HERBUDDY Health & Wellness Report", title_style))
     story.append(Paragraph(f"Generated on: {date.today().strftime('%B %d, %Y')}", styles['Normal']))
     story.append(Paragraph(f"Reporting Interval: {period_start.strftime('%m/%d/%Y')} to {period_end.strftime('%m/%d/%Y')}", styles['Normal']))
+    story.append(Paragraph(f"Report Type: {report_variant.capitalize()} Format", styles['Normal']))
     story.append(Spacer(1, 15))
 
     # User Profile Section
@@ -93,7 +114,7 @@ def generate_report(
     ]
     t_profile = Table(profile_data, colWidths=[150, 350])
     t_profile.setStyle(TableStyle([
-        ('BACKGROUND', (0,0), (-1,-1), colors.HexColor('#FAF7F4')),
+        ('BACKGROUND', (0,0), (-1,-1), bg_color),
         ('PADDING', (0,0), (-1,-1), 8),
         ('GRID', (0,0), (-1,-1), 0.5, colors.HexColor('#E7E0D9')),
     ]))
@@ -113,8 +134,8 @@ def generate_report(
             ])
         t_cycles = Table(cycle_table_data, colWidths=[100, 100, 100, 200])
         t_cycles.setStyle(TableStyle([
-            ('BACKGROUND', (0,0), (-1,0), colors.HexColor('#5B4A8A')),
-            ('TEXTCOLOR', (0,0), (-1,0), colors.white),
+            ('BACKGROUND', (0,0), (-1,0), primary_color),
+            ('TEXTCOLOR', (0,0), (-1,0), header_text_color),
             ('ALIGN', (0,0), (-1,-1), 'LEFT'),
             ('GRID', (0,0), (-1,-1), 0.5, colors.HexColor('#E7E0D9')),
             ('PADDING', (0,0), (-1,-1), 6),
@@ -139,8 +160,8 @@ def generate_report(
             ])
         t_syms = Table(symptom_table_data, colWidths=[80, 100, 80, 80, 160])
         t_syms.setStyle(TableStyle([
-            ('BACKGROUND', (0,0), (-1,0), colors.HexColor('#5B4A8A')),
-            ('TEXTCOLOR', (0,0), (-1,0), colors.white),
+            ('BACKGROUND', (0,0), (-1,0), primary_color),
+            ('TEXTCOLOR', (0,0), (-1,0), header_text_color),
             ('GRID', (0,0), (-1,-1), 0.5, colors.HexColor('#E7E0D9')),
             ('PADDING', (0,0), (-1,-1), 6),
         ]))
@@ -164,13 +185,65 @@ def generate_report(
         ])
     t_risks = Table(risk_table_data, colWidths=[120, 120, 260])
     t_risks.setStyle(TableStyle([
-        ('BACKGROUND', (0,0), (-1,0), colors.HexColor('#5B4A8A')),
-        ('TEXTCOLOR', (0,0), (-1,0), colors.white),
+        ('BACKGROUND', (0,0), (-1,0), primary_color),
+        ('TEXTCOLOR', (0,0), (-1,0), header_text_color),
         ('GRID', (0,0), (-1,-1), 0.5, colors.HexColor('#E7E0D9')),
         ('VALIGN', (0,0), (-1,-1), 'TOP'),
         ('PADDING', (0,0), (-1,-1), 8),
     ]))
     story.append(t_risks)
+    story.append(Spacer(1, 15))
+
+    # Optional Lab Results (Clinical additions)
+    if is_clinical:
+        story.append(Paragraph("<b>5. Logged Lab Results</b>", styles['Heading2']))
+        if labs:
+            lab_table_data = [["Date", "Test", "Value", "Reference Range"]]
+            for l in labs:
+                lab_table_data.append([
+                    l.test_date.strftime('%m/%d/%Y'),
+                    l.test_type.upper(),
+                    f"{l.value} {l.unit}",
+                    l.reference_range or "N/A"
+                ])
+            t_labs = Table(lab_table_data, colWidths=[100, 150, 120, 130])
+            t_labs.setStyle(TableStyle([
+                ('BACKGROUND', (0,0), (-1,0), primary_color),
+                ('TEXTCOLOR', (0,0), (-1,0), header_text_color),
+                ('GRID', (0,0), (-1,-1), 0.5, colors.HexColor('#E7E0D9')),
+                ('PADDING', (0,0), (-1,-1), 6),
+            ]))
+            story.append(t_labs)
+        else:
+            story.append(Paragraph("No laboratory test values logged in this interval.", styles['Normal']))
+        story.append(Spacer(1, 15))
+
+        # Optional Medication Tracking
+        story.append(Paragraph("<b>6. Medication & Supplement Logs</b>", styles['Heading2']))
+        if medications:
+            med_table_data = [["Name", "Dosage", "Frequency", "Start Date"]]
+            for m in medications:
+                med_table_data.append([
+                    m.name,
+                    m.dosage or "N/A",
+                    m.frequency or "N/A",
+                    m.start_date.strftime('%m/%d/%Y')
+                ])
+            t_meds = Table(med_table_data, colWidths=[150, 100, 130, 120])
+            t_meds.setStyle(TableStyle([
+                ('BACKGROUND', (0,0), (-1,0), primary_color),
+                ('TEXTCOLOR', (0,0), (-1,0), header_text_color),
+                ('GRID', (0,0), (-1,-1), 0.5, colors.HexColor('#E7E0D9')),
+                ('PADDING', (0,0), (-1,-1), 6),
+            ]))
+            story.append(t_meds)
+        else:
+            story.append(Paragraph("No medication logs recorded.", styles['Normal']))
+        story.append(Spacer(1, 20))
+
+        # Technical methodology footnotes
+        story.append(Paragraph("<b>Methodology & Footnotes:</b>", styles['Heading3']))
+        story.append(Paragraph("Assessments compiled using HERBUDDY Ruleset version: <i>herbuddy-rules-v1.0</i>. For full clinical parameters and rule sets, visit <u>herbuddy.com/clinical-rules</u>.", styles['Italic']))
 
     doc.build(story)
 
@@ -179,6 +252,7 @@ def generate_report(
         user_id=current_user.id,
         period_start=period_start,
         period_end=period_end,
+        report_variant=report_variant,
         file_url=filepath
     )
     db.add(db_report)

@@ -121,9 +121,30 @@ export const api = {
   // Reports
   getReports: () => request('/reports'),
 
-  generateReport: (start, end) => request(`/reports/generate?period_start=${start}&period_end=${end}`, {
+  generateReport: (start, end, variant = 'patient') => request(`/reports/generate?period_start=${start}&period_end=${end}&report_variant=${variant}`, {
     method: 'POST',
   }),
 
   downloadReportUrl: (reportId) => `${BASE_URL}/reports/${reportId}/download`,
+
+  // Advanced Phase A Features
+  getLabs: () => request('/advanced/labs'),
+  addLab: (data) => request('/advanced/labs', {
+    method: 'POST',
+    body: JSON.stringify(data),
+  }),
+  deleteLab: (id) => request(`/advanced/labs/${id}`, {
+    method: 'DELETE',
+  }),
+
+  getMedications: () => request('/advanced/medications'),
+  addMedication: (data) => request('/advanced/medications', {
+    method: 'POST',
+    body: JSON.stringify(data),
+  }),
+  deleteMedication: (id) => request(`/advanced/medications/${id}`, {
+    method: 'DELETE',
+  }),
+
+  getPatternInsights: () => request('/advanced/patterns'),
 };

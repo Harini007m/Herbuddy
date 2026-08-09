@@ -145,6 +145,7 @@ class ReportResponse(BaseModel):
     period_start: date
     period_end: date
     file_url: str
+    report_variant: str = "patient"
     share_token: Optional[str] = None
     share_expires_at: Optional[datetime] = None
     generated_at: datetime
