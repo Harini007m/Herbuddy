@@ -44,6 +44,13 @@ def startup_event():
         db.commit()
     except Exception:
         db.rollback()
+    # Migration helper for assistant_conversations.summary column
+    try:
+        from sqlalchemy import text
+        db.execute(text("ALTER TABLE assistant_conversations ADD COLUMN summary TEXT"))
+        db.commit()
+    except Exception:
+        db.rollback()
     try:
         # Check if SymptomTypes exist, if not seed them
         if db.query(models.SymptomType).count() == 0:

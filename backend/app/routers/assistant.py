@@ -48,6 +48,31 @@ def get_messages(
         models.AssistantMessage.conversation_id == conversation_id
     ).order_by(models.AssistantMessage.created_at.asc()).all()
 
+@router.get("/memory", response_model=schemas.AssistantMemoryResponse)
+def get_assistant_memory(
+    current_user: models.User = Depends(auth_utils.get_current_user),
+    db: Session = Depends(get_db)
+):
+    past_conversations = db.query(models.AssistantConversation).filter(
+        models.AssistantConversation.user_id == current_user.id,
+        models.AssistantConversation.summary != None
+    ).order_by(models.AssistantConversation.created_at.desc()).limit(2).all()
+    
+    if past_conversations:
+        topics = []
+        for conv in past_conversations:
+            # strip "discussed" if it exists to look natural in a sentence
+            topic = conv.summary.replace("Discussed ", "").strip()
+            if topic:
+                topics.append(topic)
+        
+        if topics:
+            combined_topics = " and ".join(set(topics))
+            recalled = f"I remember you mentioned having {combined_topics} recently. Let me know how I can support you today!"
+            return schemas.AssistantMemoryResponse(has_memory=True, recalled_memory=recalled)
+            
+    return schemas.AssistantMemoryResponse(has_memory=False)
+
 @router.post("/conversations/{conversation_id}/messages", response_model=schemas.AssistantMessageResponse)
 def post_message(
     conversation_id: str,
@@ -75,8 +100,8 @@ def post_message(
     if conv.title == "New Chat Session":
         conv.title = msg_data.content[:40] + ("..." if len(msg_data.content) > 40 else "")
 
-    # 2. Generate AI response
-    ai_content, is_redflag = ai_service.generate_assistant_response(msg_data.content, current_user.id, db)
+    # 2. Generate AI response (passing conversation_id to enable past memory loading)
+    ai_content, is_redflag = ai_service.generate_assistant_response(msg_data.content, current_user.id, db, conversation_id=conversation_id)
 
     # 3. Save AI message
     ai_msg = models.AssistantMessage(
@@ -89,6 +114,12 @@ def post_message(
     db.add(ai_msg)
     db.commit()
     db.refresh(ai_msg)
+
+    # 4. Trigger summarization for this conversation in the background to refresh memory
+    try:
+        ai_service.summarize_conversation(conversation_id, db)
+    except Exception:
+        pass # fail silently if summarization has any issue
 
     return ai_msg
 

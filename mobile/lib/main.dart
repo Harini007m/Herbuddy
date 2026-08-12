@@ -804,12 +804,37 @@ class _AssistantScreenState extends State<AssistantScreen> {
   final List<Map<String, dynamic>> _messages = [];
   final _controller = TextEditingController();
   String? _conversationId;
+  String? _recalledMemory;
   bool _loading = false;
 
   @override
   void initState() {
     super.initState();
     _startChatSession();
+    _loadMemory();
+  }
+
+  Future<void> _loadMemory() async {
+    final prefs = await SharedPreferences.getInstance();
+    final token = prefs.getString('token');
+
+    try {
+      final res = await http.get(
+        Uri.parse('$baseUrl/assistant/memory'),
+        headers: {'Authorization': 'Bearer $token'},
+      );
+
+      if (res.statusCode == 200) {
+        final data = jsonDecode(res.body);
+        if (data['has_memory'] == true) {
+          setState(() {
+            _recalledMemory = data['recalled_memory'];
+          });
+        }
+      }
+    } catch (e) {
+      // fail silently
+    }
   }
 
   Future<void> _startChatSession() async {
@@ -927,6 +952,48 @@ class _AssistantScreenState extends State<AssistantScreen> {
             ],
           ),
         ),
+        if (_recalledMemory != null)
+          AnimatedSize(
+            duration: const Duration(milliseconds: 300),
+            child: Container(
+              margin: const EdgeInsets.all(12),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              decoration: BoxDecoration(
+                color: const Color(0xFFF4F0EA),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: const Color(0xFFE7E0D9)),
+              ),
+              child: Row(
+                children: [
+                  const Icon(Icons.history, color: Color(0xFF5B4A8A), size: 20),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      _recalledMemory!,
+                      style: const TextStyle(
+                        fontSize: 13,
+                        color: Color(0xFF5E554F),
+                        fontStyle: FontStyle.italic,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  GestureDetector(
+                    onTap: () {
+                      setState(() {
+                        _recalledMemory = null;
+                      });
+                    },
+                    child: const Icon(
+                      Icons.close,
+                      color: Color(0xFF8C8076),
+                      size: 18,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
         Expanded(
           child: _messages.isEmpty
               ? const Center(child: Text('Ask about symptoms or cycle phases.'))

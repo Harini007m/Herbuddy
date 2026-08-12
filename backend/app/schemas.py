@@ -133,10 +133,16 @@ class AssistantConversationResponse(BaseModel):
     id: str
     user_id: str
     title: Optional[str] = None
+    summary: Optional[str] = None
     created_at: datetime
 
     class Config:
         from_attributes = True
+
+class AssistantMemoryResponse(BaseModel):
+    has_memory: bool
+    recalled_memory: Optional[str] = None
+
 
 # Report Schemas
 class ReportResponse(BaseModel):
