@@ -1,10 +1,11 @@
 import os
 import uuid
+import secrets
 from datetime import date, timedelta
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status, Query
 from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
-from typing import List
+from typing import List, Optional
 from ..database import get_db
 from .. import models, schemas, auth_utils
 from ..services import risk_engine
@@ -247,13 +248,15 @@ def generate_report(
 
     doc.build(story)
 
-    # Save metadata in DB
+    # Save metadata in DB — generate a share_token for unauthenticated download
+    share_token = secrets.token_urlsafe(32)
     db_report = models.Report(
         user_id=current_user.id,
         period_start=period_start,
         period_end=period_end,
         report_variant=report_variant,
-        file_url=filepath
+        file_url=filepath,
+        share_token=share_token
     )
     db.add(db_report)
     db.commit()
@@ -264,16 +267,28 @@ def generate_report(
 @router.get("/{report_id}/download")
 def download_report(
     report_id: str,
-    current_user: models.User = Depends(auth_utils.get_current_user),
-    db: Session = Depends(get_db)
+    token: Optional[str] = Query(None, description="Share token for unauthenticated download"),
+    db: Session = Depends(get_db),
+    current_user: Optional[models.User] = Depends(auth_utils.get_optional_user)
 ):
-    report = db.query(models.Report).filter(
-        models.Report.id == report_id,
-        models.Report.user_id == current_user.id
-    ).first()
-    if not report:
-        raise HTTPException(status_code=404, detail="Report not found")
-        
+    # Allow access via share_token OR authenticated user
+    if token:
+        report = db.query(models.Report).filter(
+            models.Report.id == report_id,
+            models.Report.share_token == token
+        ).first()
+        if not report:
+            raise HTTPException(status_code=403, detail="Invalid or expired share token")
+    elif current_user:
+        report = db.query(models.Report).filter(
+            models.Report.id == report_id,
+            models.Report.user_id == current_user.id
+        ).first()
+        if not report:
+            raise HTTPException(status_code=404, detail="Report not found")
+    else:
+        raise HTTPException(status_code=401, detail="Authentication required")
+
     if not os.path.exists(report.file_url):
         raise HTTPException(status_code=404, detail="PDF file not found on disk")
 

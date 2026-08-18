@@ -1,8 +1,9 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
-from typing import List
+from typing import List, Optional
 from datetime import date, timedelta
-from pydantic import BaseModel, condecimal
+from decimal import Decimal
+from pydantic import BaseModel, field_validator
 from ..database import get_db
 from .. import models
 from ..auth_utils import get_current_user
@@ -14,7 +15,7 @@ class LabResultCreate(BaseModel):
     test_type: str
     value: float
     unit: str
-    reference_range: str = None
+    reference_range: Optional[str] = None
     test_date: date
 
 class LabResultResponse(BaseModel):
@@ -22,29 +23,35 @@ class LabResultResponse(BaseModel):
     test_type: str
     value: float
     unit: str
-    reference_range: str = None
+    reference_range: Optional[str] = None
     test_date: date
     source: str
-    
-    class Config:
-        from_attributes = True
+
+    model_config = {"from_attributes": True}
+
+    @field_validator('value', mode='before')
+    @classmethod
+    def coerce_decimal_to_float(cls, v):
+        if isinstance(v, Decimal):
+            return float(v)
+        return v
 
 class MedicationLogCreate(BaseModel):
     name: str
-    dosage: str = None
-    frequency: str = None
+    dosage: Optional[str] = None
+    frequency: Optional[str] = None
     start_date: date
-    end_date: date = None
-    notes: str = None
+    end_date: Optional[date] = None
+    notes: Optional[str] = None
 
 class MedicationLogResponse(BaseModel):
     id: str
     name: str
-    dosage: str = None
-    frequency: str = None
+    dosage: Optional[str] = None
+    frequency: Optional[str] = None
     start_date: date
-    end_date: date = None
-    notes: str = None
+    end_date: Optional[date] = None
+    notes: Optional[str] = None
     
     class Config:
         from_attributes = True
